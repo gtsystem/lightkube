@@ -284,12 +284,13 @@ def test_user_auth_provider():
         client_adapter.user_auth(models.User(auth_provider={"x": 1}))
 
 
-def test_user_auth_exec_sync():
+@pytest.mark.parametrize("version", ["v1alpha1", "v1beta1", "v1"])
+def test_user_auth_exec_sync(version):
     auth_script = str(Path(__file__).parent.joinpath("data", "auth_script.sh"))
     auth = client_adapter.user_auth(
         models.User(
             exec=models.UserExec(
-                apiVersion="client.authentication.k8s.io/v1beta1",
+                apiVersion=f"client.authentication.k8s.io/{version}",
                 command=auth_script,
             )
         )
@@ -338,13 +339,53 @@ def test_user_auth_exec_sync_fail():
         next(auth.sync_auth_flow(Mock(headers={})))
 
 
+def test_user_auth_exec_unsupported_version():
+    auth = client_adapter.user_auth(
+        models.User(exec=models.UserExec(apiVersion="client.authentication.k8s.io/v2", command="echo"))
+    )
+    with pytest.raises(ConfigError, match="v2 not implemented"):
+        next(auth.sync_auth_flow(Mock(headers={})))
+
+
+def test_user_auth_exec_v1_from_kubeconfig():
+    cfg = kubeconfig.KubeConfig.from_dict(
+        {
+            "clusters": [{"name": "cl1", "cluster": {"server": "a"}}],
+            "contexts": [{"name": "ctx1", "context": {"cluster": "cl1", "user": "u1"}}],
+            "users": [
+                {
+                    "name": "u1",
+                    "user": {
+                        "exec": {
+                            "apiVersion": "client.authentication.k8s.io/v1",
+                            "command": "echo",
+                            "args": [
+                                '{"apiVersion":"client.authentication.k8s.io/v1",'
+                                '"kind":"ExecCredential","status":{"token":"my-bearer-token"}}'
+                            ],
+                            "interactiveMode": "IfAvailable",
+                            "provideClusterInfo": False,
+                        }
+                    },
+                }
+            ],
+        }
+    ).get("ctx1")
+    auth = client_adapter.user_auth(cfg.user)
+    assert isinstance(auth, client_adapter.ExecAuth)
+    m = Mock(headers={})
+    next(auth.sync_auth_flow(m))
+    assert m.headers["Authorization"] == "Bearer my-bearer-token"
+
+
 @pytest.mark.asyncio
-async def test_user_auth_exec_async():
+@pytest.mark.parametrize("version", ["v1alpha1", "v1beta1", "v1"])
+async def test_user_auth_exec_async(version):
     auth_script = str(Path(__file__).parent.joinpath("data", "auth_script.sh"))
     auth = client_adapter.user_auth(
         models.User(
             exec=models.UserExec(
-                apiVersion="client.authentication.k8s.io/v1beta1",
+                apiVersion=f"client.authentication.k8s.io/{version}",
                 command=auth_script,
             )
         )

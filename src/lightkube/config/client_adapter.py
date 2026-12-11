@@ -115,6 +115,7 @@ class ExecAuth(httpx.Auth):
         if _exec.apiVersion not in (
             "client.authentication.k8s.io/v1alpha1",
             "client.authentication.k8s.io/v1beta1",
+            "client.authentication.k8s.io/v1",
         ):
             raise ConfigError(f"auth exec api version {_exec.apiVersion} not implemented")
         cmd_env_vars = dict(os.environ)
