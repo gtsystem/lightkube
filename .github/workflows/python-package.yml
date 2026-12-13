@@ -88,6 +88,8 @@ jobs:
           uv sync --locked --all-extras --no-install-project
           uv pip install . "lightkube-models==${{ matrix.k8s }}.*"
       - uses: nolar/setup-k3d-k3s@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           version: v${{ matrix.k8s }}
       - run: kubectl version
